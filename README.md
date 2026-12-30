@@ -13,13 +13,13 @@ flowchart TD
   Split --> Test[Held-out fares]
   Test --> Report[Metrics and median baseline]
   Fit --> Report
-  Fit --> Files[Trusted preprocessing and model files]
+  Fit --> Files[Atomic Pipeline.pkl snapshot]
   Files --> App[Flask form]
   App -->|Invalid input| Bad[400]
   App -->|Unavailable prediction| Down[503]
 ```
 
-The Flask server only loads artifacts. Model selection happens offline. The automated suite checks that changing held-out labels leaves validation scores unchanged.
+Training stages a fitted scikit-learn pipeline beside the target, then replaces Artifacts/Pipeline.pkl atomically. Flask opens one snapshot per request. An interrupted replacement leaves the previous pipeline available. Older installations without a bundle still load the legacy pair. A corrupt bundle returns 503. Metrics are written separately, so they can lag a release. Use a single training writer and keep DVC reproduction separate from the serving directory because DVC can clear outputs before rebuilding. Model selection happens offline. The automated suite checks that changing held-out labels leaves validation scores unchanged.
 
 ## Reproduce locally
 
@@ -47,4 +47,4 @@ CSV -> remove index and duplicates -> 80/20 split -> inner training/validation s
 
 Each candidate learns preprocessing from the inner training rows. Artifacts/metrics.json records the input hash, seed, split sizes, validation scores, final MAE, RMSE, R-squared and training-median baseline MAE. A random row split can include similar routes in both sets. It does not measure future pricing drift. Historical notebook results are separate from this pipeline.
 
-Optional tools are installed separately. DVC can run the training stage. Install MLflow and explicitly set MLFLOW_TRACKING_URI only if you want to log metrics.
+The historical DVC lock predates the bundle. Regenerate it with authorized training data. Optional tools are installed separately. DVC can run the training stage. Install MLflow and explicitly set MLFLOW_TRACKING_URI only if you want to log metrics.

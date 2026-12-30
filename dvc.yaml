@@ -15,5 +15,4 @@ stages:
       - Artifacts/Raw_data.csv
       - Artifacts/Test_data.csv
       - Artifacts/Train_data.csv
-      - Artifacts/Preprocessor.pkl
-      - Artifacts/Model.pkl
+      - Artifacts/Pipeline.pkl

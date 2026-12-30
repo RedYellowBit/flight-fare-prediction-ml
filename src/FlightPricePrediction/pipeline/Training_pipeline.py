@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import pandas as pd
@@ -8,6 +9,16 @@ from ..components.Data_ingestion import DataIngestion
 from ..components.Model_trainer import fit_model
 from ..components.Model_evaluation import evaluate
 from ..utils.utils import save_object
+
+
+def publish_pipeline(model):
+    directory = Path("Artifacts")
+    directory.mkdir(exist_ok=True)
+    # Keep staging on the same filesystem. Readers open one complete version.
+    with TemporaryDirectory(dir=directory) as stage:
+        candidate = Path(stage) / "Pipeline.pkl"
+        save_object(candidate, model)
+        os.replace(candidate, directory / candidate.name)
 
 
 def train_model(path):
@@ -18,8 +29,7 @@ def train_model(path):
     report.update(selected=winner, validation_mae=scores, seed=42,
                   sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest())
     payload = json.dumps(report, indent=2, allow_nan=False)
-    save_object("Artifacts/Preprocessor.pkl", model[0])
-    save_object("Artifacts/Model.pkl", model[1])
+    publish_pipeline(model)
     Path("Artifacts/metrics.json").write_text(payload, encoding="utf8")
     if os.getenv("MLFLOW_TRACKING_URI"):
         import mlflow

@@ -1,3 +1,5 @@
+import pickle
+from pathlib import Path
 import os
 import tempfile
 import unittest
@@ -5,7 +7,7 @@ from unittest.mock import patch
 
 import pandas as pd
 from app import app
-from src.FlightPricePrediction.pipeline.Training_pipeline import train_model
+from src.FlightPricePrediction.pipeline.Training_pipeline import train_model, publish_pipeline
 
 FORM = dict(airline="SpiceJet", source_city="Delhi", destination_city="Mumbai",
             departure_time="Morning", arrival_time="Night", stops="zero",
@@ -19,6 +21,21 @@ class FareTests(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(tmp.name)
         self.client = app.test_client()
+
+    def test_failed_publication_keeps_previous_bundle(self):
+        publish_pipeline("previous")
+        bundle = Path("Artifacts/Pipeline.pkl")
+        original = bundle.read_bytes()
+        with patch("os.replace", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                publish_pipeline("new")
+        self.assertEqual(bundle.read_bytes(), original)
+        self.assertEqual(list(bundle.parent.iterdir()), [bundle])
+
+    def test_corrupt_bundle_fails_closed(self):
+        Path("Artifacts").mkdir()
+        Path("Artifacts/Pipeline.pkl").write_bytes(b"truncated")
+        self.assertEqual(self.client.post("/", data=FORM).status_code, 503)
 
     def test_invalid_inputs(self):
         for change in [{ "duration": "nan"}, {"days_left": -1}, {"airline": "other"},
@@ -40,6 +57,14 @@ class FareTests(unittest.TestCase):
         self.assertEqual(len(report["validation_mae"]), 6)
         self.assertEqual(report, train_model("rows.csv"))
         self.assertEqual(self.client.post("/", data=FORM).status_code, 200)
+        bundle = Path("Artifacts/Pipeline.pkl")
+        model = pickle.loads(bundle.read_bytes())
+        for filename, stage in zip(("Preprocessor.pkl", "Model.pkl"), model):
+            (bundle.parent / filename).write_bytes(pickle.dumps(stage))
+        bundle.rename(bundle.with_suffix(".previous"))
+        self.assertEqual(self.client.post("/", data=FORM).status_code, 200)
+        bundle.write_bytes(b"corrupt")
+        self.assertEqual(self.client.post("/", data=FORM).status_code, 503)
         held = pd.read_csv("Artifacts/Test_data.csv").days_left
         for i in held:
             rows[i]["price"] += 10000

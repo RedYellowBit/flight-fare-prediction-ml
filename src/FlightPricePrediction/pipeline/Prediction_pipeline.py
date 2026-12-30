@@ -12,6 +12,10 @@ class PredictPipeline:
     
     def predict(self,features):
         try:
+            bundle = os.path.join("Artifacts", "Pipeline.pkl")
+            if os.path.exists(bundle):
+                return load_object(bundle).predict(features)
+            # Existing offline installations may have only the legacy pair.
             preprocessor_path=os.path.join("Artifacts","Preprocessor.pkl")
             model_path=os.path.join("Artifacts","Model.pkl")
             preprocessor=load_object(preprocessor_path)
