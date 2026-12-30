@@ -2,6 +2,25 @@
 
 A Flask form estimates a fare from route, cabin, timetable and booking lead time. Estimates use the training data's price units. This is an offline regression exercise without live airline inventory.
 
+## Fare pipeline
+
+```mermaid
+flowchart TD
+  CSV[Remove duplicate rows] --> Split[Seeded split]
+  Split --> Train[Outer training rows]
+  Train --> Select[Inner validation MAE]
+  Select --> Fit[Refit winner on outer training rows]
+  Split --> Test[Held-out fares]
+  Test --> Report[Metrics and median baseline]
+  Fit --> Report
+  Fit --> Files[Trusted preprocessing and model files]
+  Files --> App[Flask form]
+  App -->|Invalid input| Bad[400]
+  App -->|Unavailable prediction| Down[503]
+```
+
+The Flask server only loads artifacts. Model selection happens offline. The automated suite checks that changing held-out labels leaves validation scores unchanged.
+
 ## Reproduce locally
 
 Use Python 3.11 in an activated virtual environment at the repository root.
