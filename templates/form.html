@@ -8,6 +8,7 @@
 </head>
 <body>
     <h1>Flight Price Prediction</h1>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
     <form method="post">
         <label for="airline">Airline:</label>
         <select name="airline" required>

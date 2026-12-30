@@ -1,7 +1,9 @@
 stages:
   training:
-    cmd: python src/FlightPricePrediction/pipeline/Training_pipeline.py
+    cmd: python -m src.FlightPricePrediction.pipeline.Training_pipeline
     deps:
+      - Notebook_Experiments/Data/data.csv
+      - requirements-runtime.txt
       - src/FlightPricePrediction/pipeline/Training_pipeline.py
       - src/FlightPricePrediction/components/Data_ingestion.py
       - src/FlightPricePrediction/components/Data_transformation.py
@@ -9,6 +11,7 @@ stages:
       - src/FlightPricePrediction/components/Model_evaluation.py
 
     outs:
+      - Artifacts/metrics.json
       - Artifacts/Raw_data.csv
       - Artifacts/Test_data.csv
       - Artifacts/Train_data.csv

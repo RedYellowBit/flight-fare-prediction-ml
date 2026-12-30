@@ -1,39 +1,44 @@
-from src.FlightPricePrediction.pipeline.Prediction_pipeline import CustomData,PredictPipeline
+from math import isfinite
+from flask import Flask, request, render_template
+from src.FlightPricePrediction.pipeline.Prediction_pipeline import CustomData, PredictPipeline
 
-from flask import Flask,request,render_template,jsonify
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16384
+cities = "Delhi Mumbai Bangalore Kolkata Hyderabad Chennai".split()
+times = "Evening Early_Morning Morning Afternoon Night Late_Night".split()
+choices = dict(airline="SpiceJet AirAsia Vistara GO_FIRST Indigo Air_India".split(),
+               source_city=cities, destination_city=cities, departure_time=times,
+               arrival_time=times, stops=["zero", "one", "two_or_more"],
+               classs=["Economy", "Business"])
 
 
-app=Flask(__name__)
-
-
-@app.route("/",methods=["GET","POST"])
+@app.route("/", methods=["GET", "POST"])
 def predict_datapoint():
     if request.method == "GET":
         return render_template("form.html")
-    
-    else:
-        data=CustomData(
-            airline = request.form.get('airline'),
-            source_city = request.form.get('source_city'),
-            departure_time = request.form.get('departure_time'),
-            stops = request.form.get('stops'),
-            arrival_time = request.form.get('arrival_time'),
-            destination_city = request.form.get('destination_city'),
-            classs = request.form.get('classs'),
-            duration = float(request.form.get('duration')),
-            days_left = int(request.form.get('days_left'))
-        )
-        # this is my final data
-        final_data=data.get_data_as_dataframe()
-        
-        predict_pipeline=PredictPipeline()
-        
-        pred=predict_pipeline.predict(final_data)
-        
-        result=round(pred[0],2)
-        
-        return render_template("result.html",final_result=result)
+    form = request.form
+    try:
+        fields = {k: form.get(k) for k in choices}
+        if any(fields[k] not in choices[k] for k in choices):
+            raise ValueError
+        duration = float(form.get("duration", ""))
+        days = int(form.get("days_left", ""))
+        if not isfinite(duration) or duration <= 0 or days < 0:
+            raise ValueError
+        if fields["source_city"] == fields["destination_city"]:
+            raise ValueError
+    except (ValueError, OverflowError):
+        return render_template("form.html", error="Check the route, selections, positive duration and nonnegative whole days."), 400
+    try:
+        row = CustomData(**fields, duration=duration, days_left=days).get_data_as_dataframe()
+        fare = float(PredictPipeline().predict(row)[0])
+        if not isfinite(fare) or fare < 0:
+            raise ValueError
+    except Exception:
+        app.logger.error("Prediction failed. Check the local artifacts.")
+        return render_template("form.html", error="Estimates temporarily unavailable."), 503
+    return render_template("result.html", final_result=f"{fare:.2f}")
 
-#execution begin
-if __name__ == '__main__':
-    app.run(host="0.0.0.0",port=8080,debug=True)
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=8080)
